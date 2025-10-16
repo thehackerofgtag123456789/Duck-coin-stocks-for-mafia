@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DuckCoin Market</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body {
+  margin:0; padding:0; font-family:'Poppins',sans-serif; overflow:hidden;
+  color:white;
+  background: linear-gradient(270deg, #FFD700, #FFA500, #FFD700);
+  background-size: 600% 600%;
+  animation: GradientBG 8s ease infinite;
+}
+@keyframes GradientBG {
+  0%{background-position:0% 50%}
+  50%{background-position:100% 50%}
+  100%{background-position:0% 50%}
+}
+header{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:10px 20px; font-size:1.6em; border-bottom:2px solid gold;
+  background: rgba(255,215,0,0.15);
+}
+header .logo{ display:flex; align-items:center; gap:10px; }
+header img{ width:40px; height:40px; }
+
+#container{
+  display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr;
+  height:calc(100vh - 60px); gap:5px; padding:5px; box-sizing:border-box; overflow:hidden;
+}
+
+#market, #chart, #leaderboard-container, #trade{
+  border:1px solid gold; border-radius:8px; padding:5px; overflow:hidden;
+  background: rgba(255,215,0,0.1);
+}
+
+#marketContainer{ display:flex; flex-wrap:wrap; justify-content:center; gap:5px; height:90%; overflow:auto; }
+.card{ background: rgba(255,215,0,0.15); border:1px solid gold; border-radius:8px; padding:5px; width:130px; text-align:center; font-size:0.8em; transition:transform 0.2s; }
+.card:hover{transform:scale(1.05);}
+.card img{ width:60px; height:60px; object-fit:contain; margin-bottom:4px; }
+
+button{ background:gold; color:#000; border:none; border-radius:4px; padding:2px 6px; cursor:pointer; margin:2px; font-size:0.75em; }
+button:hover{background:#ffd700;}
+#searchBar{ margin-bottom:5px; padding:4px; width:100%; border-radius:4px; border:none; font-size:0.8em; }
+
+#leaderboard-container table{ width:100%; border-collapse:collapse; font-size:0.8em; }
+#leaderboard-container th, #leaderboard-container td{ padding:3px; border-bottom:1px solid #fff; color:white; }
+
+#notifications{ position:fixed; top:10px; right:10px; z-index:999; width:180px; }
+.notification{ background:gold; color:#000; padding:4px 6px; margin-top:3px; border-radius:4px; font-weight:bold; opacity:0; transition:opacity 0.3s; font-size:0.75em; }
+
+canvas{ width:100% !important; height:100% !important; display:block; }
+#priceHeadline{ text-align:center; font-size:1.2em; font-weight:bold; margin-bottom:5px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <img src="https://upload.wikimedia.org/wikipedia/commons/5/55/Gold_coin_icon.png" alt="DuckCoin Logo">
+    <span>DuckCoin Market</span>
+  </div>
+</header>
+
+<div id="container">
+  <div id="market">
+    <div>Balance: <span id="balance">1000</span> 🪙</div>
+    <input type="text" id="searchBar" placeholder="Search items...">
+    <div id="marketContainer"></div>
+  </div>
+
+  <div id="chart">
+    <div id="priceHeadline">DuckCoin Price: 🪙 100.00</div>
+    <canvas id="duckChart"></canvas>
+  </div>
+
+  <div id="leaderboard-container">
+    <h4>Leaderboard 🏆</h4>
+    <table id="leaderboardTable">
+      <tr><th>Rank</th><th>User</th><th>Balance 🪙</th></tr>
+    </table>
+  </div>
+
+  <div id="trade">
+    <h4>Trade Center</h4>
+    <button onclick="renderTrades()">Refresh Trades</button>
+    <div id="tradeOffers"></div>
+  </div>
+</div>
+
+<div id="notifications"></div>
+
+<script>
+// Initial data
+let balance=1000;
+document.getElementById("balance").textContent=balance;
+let leaderboard=[{name:"You",coins:balance}];
+const bots=["QuackKing","DuckQueen","PondLord"];
+const items=[
+  {name:"Plastic Duck",price:50,stock:100,img:"https://images-na.ssl-images-amazon.com/images/I/71ZCw4V3IPL._AC_SL1500_.jpg",owned:0},
+  {name:"Mini Jungle Animal Set",price:120,stock:80,img:"https://images-na.ssl-images-amazon.com/images/I/81c9R0YX9GL._AC_SL1500_.jpg",owned:0},
+  {name:"Golden Duck",price:10000,stock:95,img:"https://upload.wikimedia.org/wikipedia/commons/9/9b/Golden_duck_icon.svg",owned:0},
+  {name:"Glow-in-the-Dark Ducks",price:200,stock:90,img:"https://images-na.ssl-images-amazon.com/images/I/71x0GzG62PL._AC_SL1500_.jpg",owned:0},
+  {name:"Mini Zoo Animals",price:150,stock:70,img:"https://images-na.ssl-images-amazon.com/images/I/81r3EVF3JwL._AC_SL1500_.jpg",owned:0}
+];
+
+// Market
+const marketContainer=document.getElementById("marketContainer");
+function renderItems(filter=""){
+  marketContainer.innerHTML="";
+  items.filter(i=>i.name.toLowerCase().includes(filter.toLowerCase())).forEach(i=>{
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`<img src="${i.img}" alt="${i.name}"><h5>${i.name}</h5>
+      <p>Price: <span class="price">${i.price}</span> 🪙</p>
+      <p class="stock">Stock: ${i.stock}</p>
+      <p>Owned: ${i.owned}</p>
+      <button onclick="buyItem('${i.name}')">Buy</button>
+      <button onclick="sellItem('${i.name}')">Sell</button>`;
+    marketContainer.appendChild(card);
+  });
+}
+renderItems();
+document.getElementById("searchBar").addEventListener("input", e=>renderItems(e.target.value));
+
+// Buy/Sell
+function buyItem(name,user="You"){
+  const item=items.find(i=>i.name===name);
+  if(item.stock<=0) return;
+  if(user==="You" && balance<item.price) return;
+  item.stock--;
+  if(user==="You"){balance-=item.price;item.owned++;document.getElementById("balance").textContent=balance;}
+  if(name==="Golden Duck") showNotification(`${user} bought a Golden Duck! 🏅`);
+  updateLeaderboard(user,item.price,true);
+  renderItems(document.getElementById("searchBar").value);
+}
+function sellItem(name){
+  const item=items.find(i=>i.name===name);
+  if(item.owned<=0) return;
+  item.owned--; item.stock++;
+  balance+=Math.floor(item.price*0.9);
+  document.getElementById("balance").textContent=balance;
+  updateLeaderboard("You",item.price,false);
+  renderItems(document.getElementById("searchBar").value);
+}
+
+// Notifications
+function showNotification(msg){
+  const container=document.getElementById("notifications");
+  const n=document.createElement("div");
+  n.className="notification";
+  n.textContent=msg;
+  container.appendChild(n);
+  setTimeout(()=>n.style.opacity="1",10);
+  setTimeout(()=>{n.style.opacity="0"; setTimeout(()=>container.removeChild(n),300)},3000);
+}
+
+// Leaderboard
+function updateLeaderboard(user,amount,isBuy){
+  let player=leaderboard.find(p=>p.name===user);
+  if(!player){player={name:user,coins:1000};leaderboard.push(player);}
+  player.coins += isBuy?-amount:Math.floor(amount*0.9);
+  renderLeaderboard();
+}
+function renderLeaderboard(){
+  const table=document.getElementById("leaderboardTable");
+  table.innerHTML=`<tr><th>Rank</th><th>User</th><th>Balance 🪙</th></tr>`;
+  leaderboard.sort((a,b)=>b.coins-a.coins).forEach((p,i)=>{
+    let color = "white";
+    let extra = "";
+    if(p.name === "You"){
+      const goldenDuck = items.find(item => item.name==="Golden Duck");
+      if(goldenDuck && goldenDuck.owned>0){
+        color="gold";
+        extra=` 🦆 x${goldenDuck.owned}`;
+      }
+    }
+    table.innerHTML+=`<tr>
+      <td>${i+1}</td>
+      <td style="color:${color}">${p.name}${extra}</td>
+      <td>${p.coins}</td>
+    </tr>`;
+  });
+}
+renderLeaderboard();
+
+// Chart
+const ctx=document.getElementById("duckChart").getContext("2d");
+let prices=[100],labels=[0],tick=0;
+const priceHeadline=document.getElementById("priceHeadline");
+const chart=new Chart(ctx,{
+  type:"line",
+  data:{labels,datasets:[{label:"DuckCoin Price",data:prices,borderColor:"white",backgroundColor:"rgba(255,255,255,0.2)",fill:true,tension:0.2}]},
+  options:{animation:false,scales:{x:{ticks:{color:"white"}},y:{ticks:{color:"white"}}},plugins:{legend:{labels:{color:"white"}}}}
+});
+setInterval(()=>{
+  tick++;
+  let newPrice=prices[prices.length-1]+(Math.random()-0.5)*20;
+  newPrice=Math.max(1,newPrice);
+  if(prices.length>30){prices.shift();labels.shift();}
+  prices.push(newPrice); labels.push(tick);
+  chart.update();
+  priceHeadline.textContent=`DuckCoin Price: 🪙 ${newPrice.toFixed(2)}`;
+},1000);
+
+// Trade Center
+let tradeOffers=[];
+const tradeContainer=document.getElementById("tradeOffers");
+function renderTrades(){
+  tradeContainer.innerHTML="";
+  tradeOffers.forEach((t,i)=>{
+    const div=document.createElement("div");
+    div.style.border="1px solid gold";
+    div.style.margin="2px";
+    div.style.padding="2px";
+    div.style.fontSize="0.8em";
+    div.style.background="rgba(255,215,0,0.15)";
+    div.innerHTML=`${t.user} wants to ${t.type} ${t.amount} 🪙 at ${t.price} each
+      <button onclick="acceptTrade(${i})">Accept</button>`;
+    tradeContainer.appendChild(div);
+  });
+}
+function acceptTrade(index){
+  const t = tradeOffers[index];
+  if(t.type === "Buy"){
+    if(balance < t.amount * t.price){ showNotification("Not enough balance!"); return; }
+    balance -= t.amount * t.price;
+    showNotification(`You sold ${t.amount} 🪙 to ${t.user}`);
+  } else {
+    balance += t.amount * t.price;
+    showNotification(`You bought ${t.amount} 🪙 from ${t.user}`);
+  }
+  document.getElementById("balance").textContent = balance;
+  tradeOffers.splice(index,1);
+  renderTrades();
+  renderLeaderboard();
+}
+
+// Simulate bot trades
+setInterval(()=>{
+  const bot=bots[Math.floor(Math.random()*bots.length)];
+  const type=Math.random()>0.5?"Buy":"Sell";
+  const amount=Math.floor(Math.random()*50)+1;
+  const price=(Math.random()*20+90).toFixed(2);
+  tradeOffers.push({user:bot,type,amount,price});
+  if(tradeOffers.length>10) tradeOffers.shift();
+  renderTrades();
+},3000);
+</script>
+</body>
+</html>
